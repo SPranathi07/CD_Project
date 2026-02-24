@@ -1,69 +1,16 @@
-/*
- * parser.c
- *
- * Recursive descent parser for a C subset.
- * Assumes the lexer (lexer.h / lexer.c) provides:
- *   - Token, TokenType definitions
- *   - nextToken(Lexer *) function
- *
- * Grammar:
- *   program         -> decl*
- *   decl            -> func_decl | var_decl
- *   func_decl       -> type IDENTIFIER '(' param_list ')' block
- *   var_decl        -> type IDENTIFIER ('[' INT_LITERAL ']')? ('=' expr)? ';'
- *   param_list      -> (param (',' param)*)? | 'void'
- *   param           -> type IDENTIFIER ('[' ']')?
- *   type            -> 'int' | 'float' | 'char' | 'void'
- *
- *   block           -> '{' stmt* '}'
- *   stmt            -> if_stmt
- *                    | while_stmt
- *                    | for_stmt
- *                    | return_stmt
- *                    | var_decl
- *                    | expr_stmt
- *                    | block
- *
- *   if_stmt         -> 'if' '(' expr ')' stmt ('else' stmt)?
- *   while_stmt      -> 'while' '(' expr ')' stmt
- *   for_stmt        -> 'for' '(' for_init expr? ';' expr? ')' stmt
- *   for_init        -> var_decl | expr_stmt
- *   return_stmt     -> 'return' expr? ';'
- *   expr_stmt       -> expr? ';'
- *
- *   expr            -> assignment
- *   assignment      -> logical_or ('=' assignment)?
- *   logical_or      -> logical_and ('||' logical_and)*
- *   logical_and     -> equality   ('&&' equality)*
- *   equality        -> relational (('=='|'!=') relational)*
- *   relational      -> additive   (('<'|'>'|'<='|'>=') additive)*
- *   additive        -> multiplicative (('+'|'-') multiplicative)*
- *   multiplicative  -> unary (('*'|'/'|'%') unary)*
- *   unary           -> ('!'|'-') unary | postfix
- *   postfix         -> primary ('[' expr ']')*
- *   primary         -> INT_LITERAL | FLOAT_LITERAL
- *                    | IDENTIFIER ('(' arg_list ')')?
- *                    | '(' expr ')'
- *   arg_list        -> (expr (',' expr)*)?
- */
+
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "lexer.h"   /* Token, TokenType, Lexer, nextToken() */
-
-/* ============================================================
- *  AST Node Types
- * ============================================================ */
+#include "lexer.h"   
 
 typedef enum {
-    /* Declarations */
     NODE_PROGRAM,
     NODE_FUNC_DECL,
     NODE_VAR_DECL,
     NODE_PARAM,
 
-    /* Statements */
     NODE_BLOCK,
     NODE_IF,
     NODE_WHILE,
@@ -71,7 +18,6 @@ typedef enum {
     NODE_RETURN,
     NODE_EXPR_STMT,
 
-    /* Expressions */
     NODE_ASSIGN,
     NODE_BINOP,
     NODE_UNOP,
@@ -92,16 +38,12 @@ typedef struct {
 
 struct ASTNode {
     NodeType type;
-    char     value[256];     /* name, operator, or literal text    */
-    char     data_type[32];  /* for decls: 'int', 'float', etc.    */
+    char     value[256];     
+    char     data_type[32];  
     int      is_array;
     int      array_size;
     NodeList children;
 };
-
-/* ============================================================
- *  NodeList helpers
- * ============================================================ */
 
 static void nodeListInit(NodeList *l) {
     l->items = NULL; l->count = l->capacity = 0;
@@ -123,19 +65,12 @@ static ASTNode *newNode(NodeType type, const char *value) {
     return n;
 }
 
-/* ============================================================
- *  Parser state
- * ============================================================ */
-
 typedef struct {
     Lexer *lexer;
     Token  current;
     int    had_error;
 } Parser;
 
-/* ============================================================
- *  Parser primitives
- * ============================================================ */
 
 static void parserError(Parser *p, const char *msg) {
     fprintf(stderr, "Parse error at %d:%d — %s (got '%s')\n",
@@ -174,17 +109,12 @@ static int isTypeToken(Parser *p) {
            t == TOKEN_CHAR || t == TOKEN_VOID;
 }
 
-/* ============================================================
- *  Forward declarations
- * ============================================================ */
 
 static ASTNode *parseExpr(Parser *p);
 static ASTNode *parseStmt(Parser *p);
 static ASTNode *parseBlock(Parser *p);
 
-/* ============================================================
- *  Expressions
- * ============================================================ */
+
 
 static ASTNode *parsePrimary(Parser *p) {
     if (check(p, TOKEN_INT_LITERAL)) {
@@ -200,7 +130,6 @@ static ASTNode *parsePrimary(Parser *p) {
         strncpy(name, p->current.value, 255);
         advance(p);
 
-        /* Function call */
         if (check(p, TOKEN_LPAREN)) {
             advance(p);
             ASTNode *call = newNode(NODE_CALL, name);
@@ -223,7 +152,7 @@ static ASTNode *parsePrimary(Parser *p) {
 
     parserError(p, "expected expression");
     advance(p);
-    return newNode(NODE_INT_LITERAL, "0"); /* error placeholder */
+    return newNode(NODE_INT_LITERAL, "0"); 
 }
 
 static ASTNode *parsePostfix(Parser *p) {
@@ -249,8 +178,6 @@ static ASTNode *parseUnary(Parser *p) {
     }
     return parsePostfix(p);
 }
-
-/* Helper macro for left-associative binary levels */
 #define PARSE_BINOP(funcName, nextLevel, ...)                          \
 static ASTNode *funcName(Parser *p) {                                  \
     ASTNode *left = nextLevel(p);                                      \
@@ -296,24 +223,20 @@ static ASTNode *parseExpr(Parser *p) {
         advance(p);
         ASTNode *n = newNode(NODE_ASSIGN, "=");
         nodeListAppend(&n->children, left);
-        nodeListAppend(&n->children, parseExpr(p)); /* right-associative */
+        nodeListAppend(&n->children, parseExpr(p)); 
         return n;
     }
     return left;
 }
 
-/* ============================================================
- *  Statements
- * ============================================================ */
-
 static ASTNode *parseIfStmt(Parser *p) {
     ASTNode *node = newNode(NODE_IF, "if");
     expect(p, TOKEN_LPAREN, "'('");
-    nodeListAppend(&node->children, parseExpr(p));   /* condition  */
+    nodeListAppend(&node->children, parseExpr(p));   
     expect(p, TOKEN_RPAREN, "')'");
-    nodeListAppend(&node->children, parseStmt(p));   /* then-body  */
+    nodeListAppend(&node->children, parseStmt(p));   
     if (match(p, TOKEN_ELSE))
-        nodeListAppend(&node->children, parseStmt(p)); /* else-body */
+        nodeListAppend(&node->children, parseStmt(p)); 
     return node;
 }
 
@@ -326,18 +249,13 @@ static ASTNode *parseWhileStmt(Parser *p) {
     return node;
 }
 
-/* var_decl used inside for-init; forward-declared here */
 static ASTNode *parseVarDecl(Parser *p);
 
 static ASTNode *parseForStmt(Parser *p) {
-    /*
-     * children layout: [init, condition, update, body]
-     * Any of init/condition/update may be a null-placeholder node.
-     */
+    
     ASTNode *node = newNode(NODE_FOR, "for");
     expect(p, TOKEN_LPAREN, "'('");
 
-    /* --- init --- */
     if (isTypeToken(p)) {
         nodeListAppend(&node->children, parseVarDecl(p));
     } else {
@@ -348,21 +266,18 @@ static ASTNode *parseForStmt(Parser *p) {
         nodeListAppend(&node->children, init);
     }
 
-    /* --- condition --- */
     if (!check(p, TOKEN_SEMICOLON))
         nodeListAppend(&node->children, parseExpr(p));
     else
         nodeListAppend(&node->children, newNode(NODE_INT_LITERAL, "1"));
     expect(p, TOKEN_SEMICOLON, "';'");
 
-    /* --- update --- */
     if (!check(p, TOKEN_RPAREN))
         nodeListAppend(&node->children, parseExpr(p));
     else
         nodeListAppend(&node->children, NULL);
     expect(p, TOKEN_RPAREN, "')'");
 
-    /* --- body --- */
     nodeListAppend(&node->children, parseStmt(p));
     return node;
 }
@@ -393,7 +308,6 @@ static ASTNode *parseStmt(Parser *p) {
         case TOKEN_LBRACE:             return parseBlock(p);
         default:
             if (isTypeToken(p)) return parseVarDecl(p);
-            /* expr-stmt */
             {
                 ASTNode *s = newNode(NODE_EXPR_STMT, "");
                 if (!check(p, TOKEN_SEMICOLON))
@@ -404,15 +318,10 @@ static ASTNode *parseStmt(Parser *p) {
     }
 }
 
-/* ============================================================
- *  Declarations
- * ============================================================ */
-
-/* var_decl -> type IDENTIFIER ('[' INT_LITERAL ']')? ('=' expr)? ';' */
 static ASTNode *parseVarDecl(Parser *p) {
     ASTNode *node = newNode(NODE_VAR_DECL, "");
     strncpy(node->data_type, p->current.value, 31);
-    advance(p); /* consume type */
+    advance(p); 
 
     Token name = expect(p, TOKEN_IDENTIFIER, "variable name");
     strncpy(node->value, name.value, 255);
@@ -432,7 +341,6 @@ static ASTNode *parseVarDecl(Parser *p) {
     return node;
 }
 
-/* param -> type IDENTIFIER ('[' ']')? */
 static ASTNode *parseParam(Parser *p) {
     ASTNode *param = newNode(NODE_PARAM, "");
     strncpy(param->data_type, p->current.value, 31);
@@ -446,16 +354,11 @@ static ASTNode *parseParam(Parser *p) {
     return param;
 }
 
-/*
- * decl -> type IDENTIFIER ...
- * Disambiguate function vs variable by the token after IDENTIFIER:
- *   '(' -> function declaration
- *   anything else -> variable declaration
- */
+
 static ASTNode *parseDecl(Parser *p) {
     char saved_type[32];
     strncpy(saved_type, p->current.value, 31);
-    advance(p); /* consume type */
+    advance(p); 
 
     if (!check(p, TOKEN_IDENTIFIER)) {
         parserError(p, "expected identifier after type");
@@ -464,18 +367,15 @@ static ASTNode *parseDecl(Parser *p) {
     }
     char saved_name[256];
     strncpy(saved_name, p->current.value, 255);
-    advance(p); /* consume identifier */
+    advance(p); 
 
-    /* ---- Function declaration ---- */
     if (check(p, TOKEN_LPAREN)) {
         ASTNode *func = newNode(NODE_FUNC_DECL, saved_name);
         strncpy(func->data_type, saved_type, 31);
-        advance(p); /* consume '(' */
-
-        /* param list */
+        advance(p); 
         if (!check(p, TOKEN_RPAREN)) {
             if (check(p, TOKEN_VOID)) {
-                advance(p); /* void means no params */
+                advance(p); 
             } else {
                 nodeListAppend(&func->children, parseParam(p));
                 while (match(p, TOKEN_COMMA))
@@ -487,7 +387,7 @@ static ASTNode *parseDecl(Parser *p) {
         return func;
     }
 
-    /* ---- Variable declaration ---- */
+    
     ASTNode *var = newNode(NODE_VAR_DECL, saved_name);
     strncpy(var->data_type, saved_type, 31);
 
@@ -505,12 +405,12 @@ static ASTNode *parseDecl(Parser *p) {
     return var;
 }
 
-/* program -> decl* */
+
 static ASTNode *parseProgram(Parser *p) {
     ASTNode *prog = newNode(NODE_PROGRAM, "program");
     while (!check(p, TOKEN_EOF)) {
         if (p->had_error) {
-            /* Panic-mode recovery: skip to the next ';' or '}' */
+           
             p->had_error = 0;
             while (!check(p, TOKEN_EOF) &&
                    !check(p, TOKEN_SEMICOLON) &&
@@ -525,9 +425,6 @@ static ASTNode *parseProgram(Parser *p) {
     return prog;
 }
 
-/* ============================================================
- *  AST printer
- * ============================================================ */
 
 static const char *nodeTypeName(NodeType t) {
     switch (t) {
@@ -574,10 +471,6 @@ static void freeAST(ASTNode *node) {
     free(node);
 }
 
-/* ============================================================
- *  Public entry point
- * ============================================================ */
-
 ASTNode *parse(Lexer *lexer) {
     Parser p;
     p.lexer     = lexer;
@@ -585,10 +478,6 @@ ASTNode *parse(Lexer *lexer) {
     p.current   = nextToken(lexer);
     return parseProgram(&p);
 }
-
-/* ============================================================
- *  main — wire lexer + parser together
- * ============================================================ */
 
 int main(int argc, char *argv[]) {
     if (argc < 2) {
@@ -602,7 +491,6 @@ int main(int argc, char *argv[]) {
     lexer.file   = file;
     lexer.line   = 1;
     lexer.column = 0;
-    /* Prime the lexer — call the same advance used by the lexer */
     lexer.current = fgetc(lexer.file);
 
     ASTNode *ast = parse(&lexer);

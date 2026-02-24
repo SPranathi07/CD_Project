@@ -3,59 +3,7 @@
 #include <string.h>
 #include <ctype.h>
 #include "lexer.h"
-typedef enum {
-    TOKEN_INT_LITERAL,
-    TOKEN_FLOAT_LITERAL,
-    TOKEN_IDENTIFIER,
-    TOKEN_INT,
-    TOKEN_FLOAT,
-    TOKEN_VOID,
-    TOKEN_IF,
-    TOKEN_ELSE,
-    TOKEN_WHILE,
-    TOKEN_FOR,
-    TOKEN_RETURN,
-    TOKEN_CHAR,
-    TOKEN_PLUS,
-    TOKEN_MINUS,
-    TOKEN_MULTIPLY,
-    TOKEN_DIVIDE,
-    TOKEN_MODULO,
-    TOKEN_EQ,
-    TOKEN_NEQ,
-    TOKEN_LT,
-    TOKEN_GT,
-    TOKEN_LTE,
-    TOKEN_GTE,
-    TOKEN_AND,
-    TOKEN_OR,
-    TOKEN_NOT,
-    TOKEN_ASSIGN,
-    TOKEN_LPAREN,
-    TOKEN_RPAREN,
-    TOKEN_LBRACE,
-    TOKEN_RBRACE,
-    TOKEN_LBRACKET,
-    TOKEN_RBRACKET,
-    TOKEN_SEMICOLON,
-    TOKEN_COMMA,
-    TOKEN_EOF,
-    TOKEN_UNKNOWN
-} TokenType;
 
-typedef struct {
-    TokenType type;
-    char      value[256];
-    int       line;
-    int       column;
-} Token;
-
-typedef struct {
-    FILE *file;
-    char  current;
-    int   line;
-    int   column;
-} Lexer;
 
 typedef struct {
     const char *word;
@@ -289,40 +237,3 @@ Token nextToken(Lexer *lexer) {
     return token;
 }
 
-int main(int argc, char *argv[]) {
-    if (argc < 2) {
-        printf("Usage: %s <input_file.c>\n", argv[0]);
-        return 1;
-    }
-
-    FILE *file = fopen(argv[1], "r");
-    if (!file) {
-        fprintf(stderr, "Error: Cannot open file '%s'\n", argv[1]);
-        return 1;
-    }
-
-    Lexer lexer;
-    lexer.file   = file;
-    lexer.line   = 1;
-    lexer.column = 0;
-    advance(&lexer);
-
-    printf("%-20s %-20s %s\n", "TOKEN TYPE", "VALUE", "LINE:COL");
-    printf("%-20s %-20s %s\n", "----------", "-----", "--------");
-
-    Token token;
-    int totalTokens = 0;
-    do {
-        token = nextToken(&lexer);
-        printf("%-20s %-20s %d:%d\n",
-               tokenTypeName(token.type),
-               token.value,
-               token.line,
-               token.column);
-        totalTokens++;
-    } while (token.type != TOKEN_EOF);
-
-    printf("\nTotal tokens: %d\n", totalTokens);
-    fclose(file);
-    return 0;
-}

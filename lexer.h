@@ -58,6 +58,5 @@ typedef struct {
 } Lexer;
 
 Token nextToken(Lexer *lexer);
-void  advance(Lexer *lexer);
 
 #endif
